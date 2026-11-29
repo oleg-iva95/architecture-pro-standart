@@ -1,0 +1,41 @@
+@startuml C4_Component_Rates_CallCenters
+!include <C4/C4_Component>
+
+title Ставки по депозитам для кол-центров — диаграмма компонентов
+
+Person(cc_op, "Оператор КЦ банка")
+ContainerQueue(kafka, "Kafka", "Топик deposit.rates", "Ставки публикует адаптер АБС")
+System_Ext(sftp, "SFTP-сервер партнёра")
+
+Container_Boundary(cc, "Система кол-центра (расширение платформы, Java Spring Boot)") {
+  Component(ccConsumer, "Приёмник ставок", "Kafka Consumer", "Читает новые ставки")
+  ComponentDb(ccDb, "Таблица ставок", "PostgreSQL", "Актуальные ставки")
+  Component(ccApi, "API ставок", "REST", "Отдаёт ставки интерфейсу")
+  Component(ccUi, "Виджет «Ставки по депозитам»", "React", "Экран оператора")
+}
+
+Container_Boundary(exp, "Сервис выгрузки ставок (Java Spring Boot)") {
+  Component(expConsumer, "Приёмник ставок", "Kafka Consumer", "Читает новые ставки")
+  ComponentDb(expDb, "Журнал выгрузок", "PostgreSQL", "Последние ставки, история отправок")
+  Component(sched, "Планировщик", "Spring Scheduler", "Ежедневная выгрузка в 07:00")
+  Component(fileGen, "Формирователь файла", "CSV", "Файл с ставками и контрольной суммой")
+  Component(sftpClient, "SFTP-клиент", "Spring Integration SFTP", "Отправка с повторами")
+}
+
+Rel(kafka, ccConsumer, "Ставки")
+Rel(ccConsumer, ccDb, "Сохраняет")
+Rel(ccApi, ccDb, "Читает")
+Rel(ccUi, ccApi, "Запрос ставок", "HTTPS")
+Rel(cc_op, ccUi, "Смотрит ставки")
+
+Rel(kafka, expConsumer, "Ставки")
+Rel(expConsumer, expDb, "Сохраняет")
+Rel(expConsumer, fileGen, "Ставки изменились")
+Rel(sched, fileGen, "Ежедневный запуск")
+Rel(fileGen, expDb, "Читает ставки")
+Rel(fileGen, sftpClient, "Готовый файл")
+Rel(sftpClient, sftp, "Загружает файл", "SFTP, ключ")
+Rel(sftpClient, expDb, "Записывает результат")
+
+SHOW_LEGEND()
+@enduml
