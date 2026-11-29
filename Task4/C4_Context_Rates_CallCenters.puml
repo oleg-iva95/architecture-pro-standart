@@ -1,0 +1,30 @@
+@startuml C4_Context_Rates_CallCenters
+!include <C4/C4_Context>
+
+title Ставки по депозитам для кол-центров — диаграмма контекста
+
+Person(client, "Клиент", "Звонит уточнить условия депозита")
+Person(backoffice, "Менеджер депозитов", "Ведёт ставки")
+Person(cc_op, "Оператор КЦ банка")
+Person(pcc_op, "Оператор партнёрского КЦ")
+
+System(abs, "АБС", "Справочник ставок по депозитам")
+System(kafka, "Kafka", "Топик deposit.rates")
+System(cc, "Система кол-центра", "Показывает ставки операторам")
+System(export, "Сервис выгрузки ставок", "Формирует файл ставок и отправляет партнёру")
+System_Ext(sftp, "SFTP-сервер партнёра", "Приём файлов")
+System_Ext(pcc, "Система партнёрского КЦ", "Загружает ставки из файла")
+
+Rel(backoffice, abs, "Меняет ставки")
+Rel(abs, kafka, "Публикует ставки (через адаптер АБС)")
+Rel(kafka, cc, "Ставки")
+Rel(kafka, export, "Ставки")
+Rel(export, sftp, "Файл ставок", "SFTP")
+Rel(pcc, sftp, "Забирает файл", "SFTP")
+Rel(client, cc_op, "Звонит")
+Rel(client, pcc_op, "Звонит (при перегрузке КЦ банка)")
+Rel(cc_op, cc, "Смотрит ставки")
+Rel(pcc_op, pcc, "Смотрит ставки")
+
+SHOW_LEGEND()
+@enduml

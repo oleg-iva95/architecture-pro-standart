@@ -1,0 +1,49 @@
+@startuml C4_Container_Deposits_MVP
+!include <C4/C4_Container>
+
+title Открытие депозитов (MVP) — диаграмма контейнеров
+
+Person(client, "Клиент")
+Person(staff, "Сотрудники банка", "Бэк-офис, отделения")
+
+System(site, "Сайт", "PHP + React")
+System(cc, "Система кол-центра", "Платформа подрядчика")
+System(sms, "СМС-шлюз")
+
+System_Boundary(ib, "Интернет-банк") {
+  Container(ui, "Раздел «Депозиты»", "React", "Новый экран в дизайн-системе банка")
+  Container(gw, "API Gateway", "Nginx", "Единый вход, TLS, балансировка")
+  Container(legacy, "Монолит ИБ", "ASP.NET MVC 4.5", "Вход клиента и список счетов. Не дорабатывается")
+  Container(dep, "Сервис депозитов", ".NET 8", "Ставки, заявки, статусы")
+  ContainerDb(depdb, "БД депозитов", "MS SQL", "Ставки, заявки")
+  Container(notif, "Сервис уведомлений", ".NET 8", "СМС-коды и уведомления")
+}
+
+ContainerQueue(kafka, "Kafka", "Брокер сообщений", "Заявки, ставки, статусы")
+
+System_Boundary(absb, "АБС") {
+  Container(adapter, "Адаптер АБС", "Java, Spring Boot", "Передаёт заявки в АБС и события из АБС")
+  ContainerDb(absdb, "БД АБС", "Oracle, PL/SQL", "Ставки, заявки, депозиты")
+  Container(arm, "АРМ АБС", "Delphi", "Ведение ставок, обработка заявок")
+}
+
+Rel(client, ui, "Работает с депозитами", "HTTPS")
+Rel(client, site, "Оставляет заявку", "HTTPS")
+Rel(ui, gw, "API", "HTTPS")
+Rel(site, gw, "API", "HTTPS")
+Rel(gw, legacy, "Проверка входа, счета")
+Rel(gw, dep, "Запросы")
+Rel(dep, depdb, "SQL")
+Rel(dep, notif, "Отправить / проверить СМС-код", "REST")
+Rel(dep, kafka, "Заявки → / ← ставки, статусы")
+Rel(notif, kafka, "← статусы заявок")
+Rel(notif, sms, "СМС", "REST")
+Rel(kafka, cc, "Заявки с сайта")
+
+Rel(adapter, kafka, "← заявки / ставки, статусы →")
+Rel(adapter, absdb, "PL/SQL-процедуры", "JDBC")
+Rel(staff, arm, "Работают")
+Rel(arm, absdb, "SQL")
+
+SHOW_LEGEND()
+@enduml
