@@ -1,0 +1,54 @@
+@startuml C4_Component_Credit_Online
+!include <C4/C4_Component>
+
+title Заявка на кредит онлайн — диаграмма компонентов
+
+Person(client, "Клиент")
+Person(credit, "Сотрудник кредитования")
+Container(gw, "API Gateway", "Nginx", "Из MVP")
+Container(notif, "Сервис уведомлений", ".NET 8", "Из MVP: СМС-коды и СМС о статусах")
+ContainerQueue(kafka, "Kafka", "Топики credit.*")
+Container(absAdapter, "Адаптер АБС", "Java", "Из MVP: заявки с сайта и одобренные заявки → АБС")
+System_Ext(bki, "БКИ")
+
+Container_Boundary(cs, "Сервис кредитных заявок (новый, .NET 8)") {
+  Component(csApi, "API заявок", "ASP.NET Core", "Условия, предодобренные предложения, приём заявок, статусы")
+  Component(csSync, "Приёмник данных", "Kafka Consumer", "Условия кредитов, предложения, статусы")
+  ComponentDb(csDb, "БД заявок", "MS SQL", "Заявки, согласия, условия, предложения, Outbox")
+}
+
+Container_Boundary(conv, "Кредитный конвейер (Camunda)") {
+  Component(cvIn, "Приёмник онлайн-заявок", "Java, Kafka Consumer", "Запускает процесс по заявке, без суточного обмена с АБС")
+  Component(cvBpmn, "Процессы рассмотрения", "BPMN", "Сайт: авторешение по БКИ. ИБ: упрощённый процесс по предодобренному предложению")
+  Component(cvOut, "Публикатор событий", "Java, Kafka Producer", "Статусы заявок, условия кредитов")
+}
+
+Container_Boundary(sc, "Система скоринга (Python)") {
+  Component(scApi, "API скоринга", "Flask REST", "Онлайн-скоринг, режим «только БКИ» для новых клиентов")
+  Component(scBatch, "Ночной расчёт предложений", "Python, отдельный экземпляр", "Предодобренные суммы по клиентам банка")
+}
+
+Rel(client, gw, "Заявка, предложения", "HTTPS")
+Rel(gw, csApi, "REST")
+Rel(csApi, notif, "СМС-код", "REST")
+Rel(csApi, csDb, "SQL")
+Rel(csSync, csDb, "SQL")
+Rel(csDb, kafka, "Заявки (Outbox)")
+Rel(kafka, csSync, "Условия, предложения, статусы")
+
+Rel(kafka, cvIn, "Заявки")
+Rel(cvIn, cvBpmn, "Старт процесса")
+Rel(cvBpmn, scApi, "Скоринг", "REST")
+Rel(cvBpmn, cvOut, "Смена статуса")
+Rel(cvOut, kafka, "Статусы, условия")
+Rel(credit, cvBpmn, "Рассматривает заявку")
+
+Rel(scApi, bki, "Кредитная история", "REST")
+Rel(scBatch, bki, "Кредитная история", "REST")
+Rel(scBatch, kafka, "Предодобренные предложения")
+
+Rel(kafka, notif, "Статусы → СМС")
+Rel(kafka, absAdapter, "Заявки с сайта, одобренные заявки")
+
+SHOW_LEGEND()
+@enduml
